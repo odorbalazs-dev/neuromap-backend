@@ -1,0 +1,6 @@
+*
+!backup.py
+!monitor.py
+!restore.py
+!entrypoint.py
+!Dockerfile

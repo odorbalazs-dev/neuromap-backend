@@ -1,0 +1,16 @@
+FROM postgres:18-bookworm
+
+# Synthetic-only restore drill. No production credentials belong in this image.
+RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates curl openssl \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL https://github.com/FiloSottile/age/releases/download/v1.3.2/age-v1.3.2-linux-amd64.tar.gz -o /tmp/age.tar.gz \
+    && echo 'cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10  /tmp/age.tar.gz' | sha256sum -c - \
+    && tar -xzf /tmp/age.tar.gz -C /tmp \
+    && install /tmp/age/age /tmp/age/age-keygen /usr/local/bin/ \
+    && rm -rf /tmp/age /tmp/age.tar.gz
+WORKDIR /opt/tests
+COPY --chown=postgres:postgres backup.py monitor.py restore.py test_backup.py test_crypto.py test_integration.py ./
+USER postgres
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 BACKUP_ENABLED=false BACKUP_MONITOR_ENABLED=false \
+    TEST_PG_BIN=/usr/lib/postgresql/18/bin TEST_AGE_BIN=/usr/local/bin TEST_OPENSSL_BIN=/usr/bin/openssl
+ENTRYPOINT ["timeout", "--signal=TERM", "--kill-after=15", "900", "python3", "-m", "unittest", "discover", "-v"]
