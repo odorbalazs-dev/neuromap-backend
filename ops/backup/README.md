@@ -1,5 +1,17 @@
 # Independent encrypted backups
 
+Operational update (2026-12-01): the daily upload completed successfully with
+verified retention. The monitor reported MONITOR_KEY_EXPIRING because the
+existing keys enter their unchanged 14-day renewal window, not because the
+backup was absent. Advance expiry notices now produce an explicit warning
+completion only after every notice is handed to the existing alert channel.
+Both upload and monitor key notices are checked, rather than stopping at the
+first notice. Missing/stale backups, expired or invalid credentials, policy
+failures, timeouts and failed alert delivery still fail the cron job. A warning
+completion does not renew a key or remove the requirement to rotate it before
+its real expiry. No expiry metadata, access scope or security policy is changed
+by this code fix.
+
 Operational update (2026-11-22): both isolated cron services were found in a
 failed state. Historical failure logs were no longer available, so the original
 failure cause is not established. Both images were rebuilt from the exact
@@ -161,6 +173,20 @@ needs a more frequent monitor and persistent/deduplicated alert state. If Resend
 or the monitor fails too, log-only evidence is insufficient; wire provider failure
 notifications or a separately approved monitoring provider.
 
+### Expiry notices versus failed monitoring
+
+For a fresh, policy-verified upload and still-valid credentials, a key with at
+most 14 days remaining produces `backup_monitor_warning`. The monitor sends
+separate `MONITOR_KEY_EXPIRING` and/or `UPLOAD_KEY_EXPIRING` notifications using
+the existing per-day idempotency keys. Only after all notifications succeed does
+it emit `backup_monitor_completed_with_warnings` and exit successfully. This
+means the check and notification completed, not that credential renewal is done.
+Any notification failure still exits nonzero. Expired credentials or an invalid
+timezone-less upload-expiry record are hard failures, not advance notices.
+Never edit BACKUP_B2_KEY_EXPIRES_AT to conceal an approaching real expiry. Rotate
+the scoped keys with owner-controlled management access; keep management and
+restore credentials out of both production backup services.
+
 ## Recovery and verification
 
 ### Recover a failed Railway cron service
@@ -192,7 +218,7 @@ notifications or a separately approved monitoring provider.
    claim that the next automatic run succeeded until it has actually executed.
 
 The isolated backup source and offline checks are versioned separately from
-application changes. `.github/workflows/backup-tests.yml` runs the five offline
+application changes. `.github/workflows/backup-tests.yml` runs the six offline
 test modules without production credentials or provider access; it never deploys
 or starts a production job.
 

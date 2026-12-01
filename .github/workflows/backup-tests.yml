@@ -37,3 +37,4 @@ jobs:
           python -m unittest discover -s ops/backup -p test_b2_retry.py -v
           python -m unittest discover -s ops/backup -p test_entrypoint.py -v
           python -m unittest discover -s ops/backup -p test_provision_keys.py -v
+          python -m unittest discover -s ops/backup -p test_monitor.py -v

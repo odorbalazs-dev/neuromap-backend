@@ -76,15 +76,27 @@ def run(env):
     latest = newest_backup(client, env)
     max_age = bounded_int(env, "BACKUP_MAX_AGE_HOURS", 30, 24, 48) * 3600
     require(latest > 0 and time.time() - latest / 1000 <= max_age, "BACKUP_MISSING_OR_STALE")
-    require(client.auth["applicationKeyExpirationTimestamp"] > (time.time() + 14 * DAY) * 1000,
-            "MONITOR_KEY_EXPIRING")
+    now = time.time()
+    monitor_expiry = client.auth["applicationKeyExpirationTimestamp"] / 1000
+    require(monitor_expiry > now, "MONITOR_KEY_EXPIRED")
     # The upload-key expiry is separately supplied to this read-only monitor.
     try:
         expiry = datetime.fromisoformat(required(env, "BACKUP_B2_KEY_EXPIRES_AT").replace("Z", "+00:00"))
     except ValueError:
         raise BackupError("INVALID_UPLOAD_KEY_EXPIRY") from None
-    require(expiry.timestamp() > time.time() + 14 * DAY, "UPLOAD_KEY_EXPIRING")
-    emit("backup_monitor_ok", latestUploadAgeSeconds=round(time.time() - latest / 1000))
+    require(expiry.tzinfo is not None and expiry.utcoffset() is not None, "INVALID_UPLOAD_KEY_EXPIRY")
+    require(expiry.timestamp() > now, "UPLOAD_KEY_EXPIRED")
+    warnings = []
+    if monitor_expiry <= now + 14 * DAY:
+        warnings.append("MONITOR_KEY_EXPIRING")
+    if expiry.timestamp() <= now + 14 * DAY:
+        warnings.append("UPLOAD_KEY_EXPIRING")
+    if warnings:
+        emit("backup_monitor_warning", warningCodes=warnings,
+             latestUploadAgeSeconds=round(now - latest / 1000))
+    else:
+        emit("backup_monitor_ok", latestUploadAgeSeconds=round(now - latest / 1000))
+    return warnings
 
 
 def main():
@@ -93,24 +105,35 @@ def main():
             raise BackupError("BACKUP_MONITOR_TIMEOUT")
         signal.signal(signal.SIGALRM, timeout_handler)
         signal.alarm(180)
+    failed = False
+    delivery_failed = False
+    codes = []
     try:
-        run(os.environ)
+        codes = run(os.environ)
     except BaseException as error:
         code = str(error) if isinstance(error, BackupError) else "BACKUP_MONITOR_FAILED"
         emit("backup_monitor_failed", code=code)
-        if hasattr(signal, "SIGALRM"):
-            signal.alarm(0)
-        if os.environ.get("BACKUP_MONITOR_ENABLED") == "true":
-            try:
-                send_alert(os.environ, code)
-                emit("backup_alert_sent")
-            except Exception:
-                emit("backup_alert_failed")
-        return 1
+        failed = True
+        codes = [code]
     finally:
         if hasattr(signal, "SIGALRM"):
             signal.alarm(0)
-    return 0
+    # Expiry notices remain actionable alerts, not a false failed backup check.
+    # Successful completion requires every warning to reach the existing channel.
+    if os.environ.get("BACKUP_MONITOR_ENABLED") == "true":
+        for code in codes:
+            try:
+                send_alert(os.environ, code)
+                emit("backup_alert_sent", code=code)
+            except Exception:
+                emit("backup_alert_failed", code=code)
+                failed = True
+                delivery_failed = True
+    if delivery_failed:
+        emit("backup_monitor_failed", code="BACKUP_ALERT_SEND_FAILED")
+    if codes and not failed:
+        emit("backup_monitor_completed_with_warnings", warningCodes=codes)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
