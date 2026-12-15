@@ -19,6 +19,50 @@ import base64
 RESTORE_CAPS = {"listBuckets", "listFiles", "readFiles", "readFileRetentions"}
 
 
+def validate_management_credentials(key_id, secret):
+    key_id, secret = key_id.strip(), secret.strip()
+    require(bool(re.fullmatch(r"[A-Za-z0-9]{8,64}", key_id)), "BACKBLAZE_KEY_ID_FORMAT_INVALID")
+    require(bool(secret), "BACKBLAZE_APPLICATION_KEY_EMPTY")
+    require(secret != key_id, "BACKBLAZE_KEY_ID_USED_AS_SECRET")
+    require(20 <= len(secret) <= 256 and all(32 < ord(char) < 127 for char in secret)
+            and not any(char in secret for char in '\"\''), "BACKBLAZE_APPLICATION_KEY_COPY_INVALID")
+    return key_id, secret
+
+
+def read_management_credentials_gui(preselected_key_id=None):
+    try:
+        import tkinter as tk
+        from tkinter import messagebox, simpledialog
+    except ImportError:
+        raise BackupError("OWNER_GUI_UNAVAILABLE") from None
+    root = None
+    try:
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        key_id = preselected_key_id
+        while key_id is None or not re.fullmatch(r"[A-Za-z0-9]{8,64}", key_id.strip()):
+            key_id = simpledialog.askstring("NeuroMap - Backblaze (1/2)",
+                "New master Key ID (not your account password):", parent=root)
+            require(key_id is not None, "OWNER_KEY_ENTRY_CANCELLED")
+            if not re.fullmatch(r"[A-Za-z0-9]{8,64}", key_id.strip()):
+                messagebox.showerror("NeuroMap", "Please enter the Backblaze Key ID.", parent=root)
+        while True:
+            secret = simpledialog.askstring("NeuroMap - Backblaze (2/2)",
+                "New master Application Key (secret, not your account password):",
+                show="*", parent=root)
+            require(secret is not None, "OWNER_KEY_ENTRY_CANCELLED")
+            try:
+                return validate_management_credentials(key_id, secret)
+            except BackupError:
+                messagebox.showerror("NeuroMap", "Invalid or empty Application Key. Please try again.", parent=root)
+    except tk.TclError:
+        raise BackupError("OWNER_GUI_UNAVAILABLE") from None
+    finally:
+        if root is not None:
+            root.destroy()
+
+
 def provisioning_request(stage, *args, **kwargs):
     require(stage in {"AUTHORIZE", "BUCKET_CHECK", "CREATE_UPLOAD", "CREATE_MONITOR", "CREATE_RESTORE"},
             "INVALID_PROVISIONING_STAGE")
@@ -42,11 +86,7 @@ def read_management_credentials(preselected_key_id=None):
             print("Management Key ID (public identifier): " + key_id)
             print("Only enter its Backblaze Application Key secret, not the recovery-file password.")
         secret = getpass.getpass("Backblaze master/management application key (hidden): ").strip()
-    require(bool(secret), "BACKBLAZE_APPLICATION_KEY_EMPTY")
-    require(secret != key_id, "BACKBLAZE_KEY_ID_USED_AS_SECRET")
-    require(20 <= len(secret) <= 256 and all(32 < ord(char) < 127 for char in secret)
-            and not any(char in secret for char in '\"\''), "BACKBLAZE_APPLICATION_KEY_COPY_INVALID")
-    return key_id, secret
+    return validate_management_credentials(key_id, secret)
 
 
 def encrypt_bundle(bundle, output, recipient, age):
@@ -71,7 +111,8 @@ def provision(args):
     require(dry_run.returncode == 0, "INVALID_ENCRYPTION_RECIPIENT")
     print("Creates only three 90-day keys for bucket " + args.bucket + ", prefix postgres/.")
     print("The master key is used only with Backblaze and is NOT stored in the bundle or Railway.")
-    key_id, secret = read_management_credentials(getattr(args, "management_key_id", None))
+    reader = read_management_credentials_gui if getattr(args, "gui", False) else read_management_credentials
+    key_id, secret = reader(getattr(args, "management_key_id", None))
     try:
         auth = provisioning_request("AUTHORIZE", "https://api.backblazeb2.com/b2api/v4/b2_authorize_account",
                             {"Authorization": "Basic " + base64.b64encode((key_id + ":" + secret).encode()).decode()},
@@ -117,6 +158,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", required=True, help="New .age file in a private, untracked directory")
     parser.add_argument("--age", default="age")
     parser.add_argument("--management-key-id", help="Optional public key ID; never put the application key secret in arguments")
+    parser.add_argument("--gui", action="store_true", help="Use owner-operated dialogs instead of terminal credential input")
     args = parser.parse_args()
     os.umask(0o077)
     try:

@@ -87,6 +87,13 @@ No configuration flag itself proves those approvals exist.
    using only the HTTP status and allowlisted provider code, not response messages.
    If an existing master key must be regenerated, the account owner must do that
    themselves after checking effects on other clients. Never send it in chat.
+   For an owner operating from a desktop terminal, add `--gui` to use separate
+   Key ID and masked Application Key dialogs. Empty or malformed values remain
+   in the dialog; Cancel aborts before authorization or key creation. Tkinter is
+   required for this optional mode. The terminal-input mode remains available.
+   Never enter credentials at a normal `PS ...>` prompt: they can be retained in
+   shell history. If a live secret was entered there, treat it as exposed and
+   replace it before continuing. Do not copy terminal history into chat.
 3. Replace the old broad key in the upload shared variables with the new upload
    key. Keep monitoring credentials separate and restore credentials offline.
    Revoke the old broader key after verifying replacement; do not delete others.
