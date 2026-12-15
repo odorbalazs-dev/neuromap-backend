@@ -65,13 +65,18 @@ def create_encrypted_identity(tools, output, passphrase):
         del identity
 
 
-def verify_recovered_copy(tools, original, downloaded, passphrase, receipt):
+def validate_recovery_copy(original, downloaded, receipt):
     original, downloaded = Path(original), Path(downloaded)
     require(original.resolve() != downloaded.resolve(), "RECOVERY_COPY_MUST_BE_SEPARATE")
     for file in (original, downloaded):
         require(file.is_file() and 0 < file.stat().st_size <= 65536, "OWNER_ENCRYPTED_FILE_REQUIRED")
         require(hashlib.sha256(file.read_bytes()).hexdigest() == receipt["encryptedIdentitySha256"],
                 "RECOVERY_COPY_HASH_MISMATCH")
+    return downloaded
+
+
+def verify_recovered_copy(tools, original, downloaded, passphrase, receipt):
+    downloaded = validate_recovery_copy(original, downloaded, receipt)
     identity = age_call(tools, "age", ["-d", "-j", "batchpass"], downloaded.read_bytes(), passphrase)
     try:
         require(public_recipient(tools, identity) == receipt["recipient"], "OWNER_RECIPIENT_MISMATCH")
@@ -120,13 +125,16 @@ def owner_setup(args):
             del first, second
             receipt_file.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
             emit("owner_encrypted_identity_created", recipient=receipt["recipient"], oldFilesUnchanged=True)
-        messagebox.showinfo("NeuroMap - kulon biztonsagi peldany",
-            "A jelszot mentsd a jelszokezelodbe. Ezt a TITKOSITOTT fajlt pedig kulon tarhelyre:\n\n"
-            + str(original) + "\n\nToltsd le a kulon elmentett peldanyt egy masik mappaba.\n"
-            "A kovetkezo ablakban ezt a letoltott masolatot kell kivalasztani.", parent=root)
-        selected = filedialog.askopenfilename(title="Valaszd a kulon elmentett es letoltott .age MASOLATOT",
-            initialdir=str(Path.home() / "Downloads"), filetypes=[("Encrypted age files", "*.age")], parent=root)
+        selected = getattr(args, "downloaded", None)
+        if not selected:
+            messagebox.showinfo("NeuroMap - kulon biztonsagi peldany",
+                "A jelszot mentsd a jelszokezelodbe. Ezt a TITKOSITOTT fajlt pedig kulon tarhelyre:\n\n"
+                + str(original) + "\n\nToltsd le a kulon elmentett peldanyt egy masik mappaba.\n"
+                "A kovetkezo ablakban ezt a letoltott masolatot kell kivalasztani.", parent=root)
+            selected = filedialog.askopenfilename(title="Valaszd a kulon elmentett es letoltott .age MASOLATOT",
+                initialdir=str(Path.home() / "Downloads"), filetypes=[("Encrypted age files", "*.age")], parent=root)
         require(bool(selected), "OWNER_RECOVERY_COPY_NOT_SELECTED")
+        selected = validate_recovery_copy(original, selected, receipt)
         recovered = simpledialog.askstring("NeuroMap - visszanyitasi proba",
             "A jelszokezelobol visszanyert UJ helyreallitasi jelszo:", show="*", parent=root)
         require(recovered is not None, "OWNER_KEY_ENTRY_CANCELLED")
@@ -150,6 +158,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tools", required=True)
     parser.add_argument("--directory", required=True)
+    parser.add_argument("--downloaded", help="Preselected separately downloaded encrypted copy; still hash-checked")
     args = parser.parse_args()
     try:
         owner_setup(args)

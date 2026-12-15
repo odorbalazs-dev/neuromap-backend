@@ -69,6 +69,22 @@ class OwnerBoundaryTests(unittest.TestCase):
                 owner.verify_recovered_copy('synthetic-tools', original, downloaded, PASSWORD, receipt)
             crypto.assert_not_called()
 
+    def test_preselected_download_is_hash_checked_and_returned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            original, downloaded = (Path(directory) / name for name in ('original.age', 'copy.age'))
+            original.write_bytes(b'encrypted-one')
+            downloaded.write_bytes(original.read_bytes())
+            receipt = {'encryptedIdentitySha256': owner.hashlib.sha256(original.read_bytes()).hexdigest()}
+            self.assertEqual(owner.validate_recovery_copy(original, downloaded, receipt), downloaded)
+
+    def test_missing_preselected_download_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            original = Path(directory) / 'original.age'
+            original.write_bytes(b'encrypted-one')
+            receipt = {'encryptedIdentitySha256': owner.hashlib.sha256(original.read_bytes()).hexdigest()}
+            with self.assertRaisesRegex(BackupError, '^OWNER_ENCRYPTED_FILE_REQUIRED$'):
+                owner.validate_recovery_copy(original, Path(directory) / 'missing.age', receipt)
+
 
 @unittest.skipUnless(os.environ.get('TEST_AGE_BIN'), 'Set TEST_AGE_BIN for native owner crypto tests')
 class NativeOwnerCryptoTests(unittest.TestCase):
