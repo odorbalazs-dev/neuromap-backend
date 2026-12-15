@@ -217,6 +217,14 @@ does not claim independently inspected cloud provenance or production restoratio
 No provider, database, deployment, schedule or production recipient is changed by
 this helper. Do not activate a new recipient before this recovery check completes.
 
+`rotate_runtime_keys.py` accepts a strictly allowlisted upload/monitor payload on
+stdin and requires the verified owner receipt. It authenticates both replacement
+B2 keys and their actual expiry and checks bucket policy before any Railway write.
+Only existing backup-service variables are updated, with deployments skipped.
+Unrelated settings, pending edits, deployment IDs and cron schedules are checked;
+no database, application deployment, private identity, master or restore credential
+is transferred. A matching variable readback does not prove a backup has run.
+
 Railway's native snapshot availability depends on the workspace plan. A provider
 error denying manual snapshots or schedules must be reported; do not silently
 upgrade billing, report an attempted snapshot as completed, or substitute that
