@@ -263,7 +263,7 @@ def file_hashes(filename):
 def child_environment():
     # Do not hand B2, Stripe, Resend or other application credentials to subprocesses.
     return {key: value for key, value in os.environ.items()
-            if key in ("PATH", "SystemRoot", "WINDIR", "TEMP", "TMP", "HOME", "LANG")}
+            if key in ("PATH", "SystemRoot", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "HOME", "LANG")}
 
 
 def postgres_environment(env, directory):

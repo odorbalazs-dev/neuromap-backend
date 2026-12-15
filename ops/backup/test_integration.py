@@ -8,6 +8,7 @@ import tempfile
 import unittest
 import backup
 from restore import decrypt_verified
+from postgres_password import scram_verifier
 
 
 @unittest.skipUnless(all(os.environ.get(k) for k in ("TEST_PG_BIN", "TEST_AGE_BIN", "TEST_OPENSSL_BIN")),
@@ -42,7 +43,7 @@ class LocalIntegration(unittest.TestCase):
             options = f'-h 127.0.0.1 -p {cls.port}'
             subprocess.run([str(cls.pg / ("pg_ctl" + cls.suffix)), "start", "-D", str(cls.data),
                 "-l", str(cls.root / "postgres.log"), "-o", options, "-w"],
-                check=True, capture_output=True, timeout=60)
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
             cls.started = True
             cls.identity = cls.root / "identity.txt"
             subprocess.run([str(cls.age / ("age-keygen" + cls.suffix)), "-o", str(cls.identity)],
@@ -81,6 +82,17 @@ class LocalIntegration(unittest.TestCase):
         if result.returncode:
             raise AssertionError("Synthetic SQL failed: " + result.stderr)
         return result.stdout.strip()
+
+    def test_native_password_verifier_avoids_plaintext_sql(self):
+        fresh = 'synthetic-only-new-password-20261215'
+        try:
+            verifier = scram_verifier(fresh, self.pg)
+            self.assertNotIn(fresh, verifier)
+            self.sql('source', "ALTER ROLE neuromap_backup PASSWORD '" + verifier + "';")
+            self.assertEqual(self.sql('source', "SELECT rolpassword LIKE 'SCRAM-SHA-256$%' "
+                "FROM pg_authid WHERE rolname='neuromap_backup'"), 't')
+        finally:
+            self.sql('source', "ALTER ROLE neuromap_backup PASSWORD 'synthetic';")
 
     @classmethod
     def tearDownClass(cls):

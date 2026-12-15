@@ -133,10 +133,12 @@ class PolicyTests(unittest.TestCase):
                 backup.postgres_environment(env, directory)
 
     def test_child_environment_has_no_provider_keys(self):
-        with patch.dict(backup.os.environ, {"STRIPE_SECRET_KEY": "synthetic", "BACKUP_B2_APPLICATION_KEY": "synthetic"}):
+        with patch.dict(backup.os.environ, {"STRIPE_SECRET_KEY": "synthetic", "BACKUP_B2_APPLICATION_KEY": "synthetic",
+                "SYSTEMROOT": "synthetic-windows-system-root"}):
             result = backup.child_environment()
         self.assertNotIn("STRIPE_SECRET_KEY", result)
         self.assertNotIn("BACKUP_B2_APPLICATION_KEY", result)
+        self.assertEqual(result["SYSTEMROOT"], "synthetic-windows-system-root")
 
     def test_database_preflight_rejects_writable_role(self):
         for status, output in ((0, b"f\n"), (1, b""), (0, b"unexpected")):

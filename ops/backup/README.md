@@ -1,5 +1,33 @@
 # Independent encrypted backups
 
+Operational update (2026-12-15): the scoped B2 credentials and the separate
+`neuromap_backup` PostgreSQL login both expired on December 13. Fresh 90-day,
+exact-scope upload/monitor/restore keys were saved in an owner-encrypted bundle;
+only upload and monitor credentials were transferred to their respective cron
+services. The unavailable old owner identity and old archives were preserved.
+A new owner identity passed separately downloaded-copy, passphrase decryption
+and synthetic round-trip checks before its public recipient was activated.
+
+After B2 authorization recovered, the first real run correctly failed closed at
+the read-only database check. Metadata-only diagnosis confirmed the backup
+login's expired password, not a TLS or permission failure. Its password was
+rotated using the official libpq SCRAM verifier, with unchanged role membership,
+no schema changes and verified TLS. The replacement database URL was saved only
+in the uploader; a recovery copy was encrypted before applying the change.
+The next production upload completed at 20:51:24 UTC with verified 30-day
+retention. The independent monitor passed at 20:54:05 UTC and found the upload
+161 seconds old. Both short-lived processes exited successfully. Private
+evidence: `output/backup-key-rotation-2026-12-15/latest-verification.json`.
+
+The new B2 credentials expire on March 15, 2027 at approximately 20:30 UTC;
+the backup database login expires the same day at approximately 20:48 UTC.
+Renew both, not just the B2 pair. The existing monitor's 14-day B2 warning does
+not independently inspect the database password expiry. No web, analysis worker
+or PostgreSQL deployment, daily schedule, storage policy or TLS check was changed.
+All 102 local tests passed, including a full synthetic restore test. This repair
+did not include restoration of production customer data or observation of the
+next timer-triggered runs.
+
 Operational update (2026-12-01): the daily upload completed successfully with
 verified retention. The monitor reported MONITOR_KEY_EXPIRING because the
 existing keys enter their unchanged 14-day renewal window, not because the
@@ -91,6 +119,9 @@ No configuration flag itself proves those approvals exist.
    Key ID and masked Application Key dialogs. Empty or malformed values remain
    in the dialog; Cancel aborts before authorization or key creation. Tkinter is
    required for this optional mode. The terminal-input mode remains available.
+   Start desktop dialogs in the owner's interactive Windows session; an agent
+   sandbox can start a process without displaying its window to the owner.
+   Confirm that the named masked dialog is visible before requesting input.
    Never enter credentials at a normal `PS ...>` prompt: they can be retained in
    shell history. If a live secret was entered there, treat it as exposed and
    replace it before continuing. Do not copy terminal history into chat.

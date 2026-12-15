@@ -40,4 +40,5 @@ jobs:
           python -m unittest discover -s ops/backup -p test_owner_recovery.py -v
           python -m unittest discover -s ops/backup -p test_rotate_runtime_keys.py -v
           python -m unittest discover -s ops/backup -p test_import_runtime_bundle.py -v
+          python -m unittest discover -s ops/backup -p test_postgres_password.py -v
           python -m unittest discover -s ops/backup -p test_monitor.py -v
