@@ -196,6 +196,32 @@ restore credentials out of both production backup services.
 
 ## Recovery and verification
 
+### Replace an unavailable owner recovery identity
+
+An unavailable identity passphrase cannot be reset. Preserve the old encrypted
+identity, credential bundles and backup objects: a separately retained private
+key or recovered passphrase may still make those objects recoverable. A new
+identity only protects new backups; it does not decrypt the old objects.
+
+`owner_recovery.py --tools <verified-age-directory> --directory <new-owner-directory>`
+uses owner-operated masked dialogs and the official age batchpass plugin already
+bundled with age. The new passphrase is supplied only in a local crypto child's
+environment, never as an argument, shell command, global environment setting,
+console output, or stored receipt. The native private identity stays in memory
+and local child stdin. Only passphrase-encrypted identity bytes are persisted.
+
+Before marking setup complete, the owner must select a separately saved and
+downloaded encrypted copy, retrieve its passphrase, pass authenticated decryption
+and a synthetic encryption round-trip, and attest independent access. The receipt
+does not claim independently inspected cloud provenance or production restoration.
+No provider, database, deployment, schedule or production recipient is changed by
+this helper. Do not activate a new recipient before this recovery check completes.
+
+Railway's native snapshot availability depends on the workspace plan. A provider
+error denying manual snapshots or schedules must be reported; do not silently
+upgrade billing, report an attempted snapshot as completed, or substitute that
+attempt for a verified independent backup.
+
 ### Recover a failed Railway cron service
 
 1. Identify the affected service and inspect its last **execution** logs before
